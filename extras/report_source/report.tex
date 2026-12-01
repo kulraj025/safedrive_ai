@@ -1,0 +1,171 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage{cite,amsmath,graphicx,booktabs,array,textcomp,url}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\newcommand{\tbd}{\textit{TBD}}
+\begin{document}
+\title{SafeDrive AI: Real-Time Driver Drowsiness Detection with Temporal Facial Cues and Fast-Recovery Warning Logic}
+\author{\IEEEauthorblockN{Neupane Kulraj\IEEEauthorrefmark{1}, Makhmadaminov Nurbek\IEEEauthorrefmark{2}, Hossain Rifat\IEEEauthorrefmark{3}}
+\IEEEauthorblockA{Intelligent Computing / Machine Learning course, Dong-Eui University, Busan, Republic of Korea\\
+Student IDs: \IEEEauthorrefmark{1}20243294, \IEEEauthorrefmark{2}20243286, \IEEEauthorrefmark{3}20243232}}
+\maketitle
+
+\begin{abstract}
+Drowsy driving is a preventable cause of road injuries, but warning systems lose their value if they raise false alarms or keep sounding after the driver is awake. We present SafeDrive AI, a webcam-based driver monitor that extracts eye, mouth and head-pose features with a pretrained facial-landmark model, calibrates them to each driver, and classifies the driver into five states (alert, tired, drowsy, sleepy, recovery) with transparent temporal rules. Sound is produced only while the driver is drowsy or sleepy, and an eye-driven recovery rule switches the warning off about 0.4~s after the eyes reopen and restores the alert state after 1.5~s, compared with 10--16~s and 20--26~s in our first design. We also provide a reproducible pipeline that cleans the data, tunes and evaluates a Random Forest and an LSTM with a subject-independent protocol, and saves and reuses the trained models. A 33-check validation suite, a replay of a recorded clip and four live sessions confirm the real-time behaviour. Quantitative accuracy of the learned models on human subjects is not yet reported; the evaluation protocol and its reporting tables are in place.
+\end{abstract}
+
+\begin{IEEEkeywords}
+drowsiness detection, eye aspect ratio, facial landmarks, MediaPipe, Random Forest, LSTM, real-time systems
+\end{IEEEkeywords}
+
+\section{Introduction}
+Road traffic injuries remain a major public-health burden: the World Health Organization reports about 1.16 million deaths and 20--50 million non-fatal injuries per year~\cite{who}. These totals are not specific to drowsiness, but a timely warning addresses one contributing factor. A useful driver monitor must (i) detect drowsiness from behaviour over time rather than a single frame, (ii) stay silent while the driver is alert, and (iii) stop warning promptly once the driver has recovered; a system that nags an awake driver is likely to be switched off.
+
+Our objective is a real-time monitor that runs on an ordinary webcam and laptop CPU, with no video stored. The research question is: \emph{can temporal facial cues give a precise drowsiness warning that also switches off promptly when the driver recovers?} Our contributions are:
+\begin{itemize}
+\item a calibrated feature set (eye aspect ratio, mouth ratio, head pose) and a transparent five-state decision logic in which sound is a function of the state only;
+\item an eye-driven recovery rule that removes the long delays of a hold-timer design;
+\item a reproducible pipeline to extract, clean, tune, evaluate, save and reuse Random Forest and LSTM models under a subject-independent protocol; and
+\item evidence from a validation suite, a recorded clip and live sessions, with the limits stated explicitly.
+\end{itemize}
+
+\section{Related Work}
+Percentage of eye closure (PERCLOS) is a long-established alertness measure~\cite{perclos}. The eye aspect ratio (EAR) computed from facial landmarks gives a cheap per-frame openness signal and supports blink detection~\cite{ear}. We obtain landmarks from MediaPipe Face Mesh~\cite{facemesh,mediapipe}, a pretrained model used as is. Learned temporal models need labelled video; UTA-RLDD offers participant-labelled alert, low-vigilant and drowsy videos of about ten minutes each, labelled per whole video and not recorded while driving~\cite{rldd}. We use Random Forests~\cite{rf} as a transparent baseline and LSTMs~\cite{lstm} to read the ordered feature sequence, implemented with scikit-learn~\cite{sklearn} and PyTorch~\cite{pytorch}.
+
+\section{System Design}
+\subsection{Architecture}
+Fig.~\ref{fig:arch} shows the pipeline. Frames are sampled at 10~fps; Face Mesh returns landmarks; per-frame features are normalised by an 8-second calibration; a decision stage combines temporal rules with an optional trained model; and the output is a banner, a sound and a log entry.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=\textwidth]{figs/fig_arch.pdf}
+\caption{System architecture of SafeDrive AI.}\label{fig:arch}
+\end{figure*}
+
+\subsection{Features and calibration}
+For each eye, EAR is computed from six landmarks $p_1\ldots p_6$~\cite{ear}:
+\begin{equation}
+\mathrm{EAR}=\frac{\lVert p_2-p_6\rVert+\lVert p_3-p_5\rVert}{2\,\lVert p_1-p_4\rVert}.
+\end{equation}
+During the first 8~s with the eyes naturally open, the median EAR $E_0$ is taken as the driver's baseline, and $r_t=\mathrm{EAR}_t/E_0$ is used afterwards. An eye is \emph{closed} when $r_t<0.60$ and \emph{naturally open} when $r_t\ge 0.70$; the gap prevents flicker. The mouth ratio is $\lVert \text{top}-\text{bottom}\rVert/\lVert \text{left}-\text{right}\rVert$ of the lips; a yawn is a ratio above 0.5 for 1~s. Head pitch, yaw and roll are estimated from six face landmarks with a perspective-n-point solver, and a head nod is a pitch deviation above $15^\circ$ from the baseline for 1~s.
+
+\subsection{Temporal state logic}
+Table~\ref{tab:states} lists the states. Durations and shares are computed over sliding histories of 10--30~s. A \emph{long closure} lasts at least 0.7~s; ordinary blinks (0.1--0.3~s) never trigger a state. Head movement alone never raises DROWSY because looking down is normal driving; it needs eye evidence as well. Sound is a function of the state: a double beep in DROWSY, a siren in SLEEPY, silence otherwise.
+\begin{table}[t]
+\caption{States, triggers and outputs.}\label{tab:states}
+\centering\footnotesize
+\begin{tabular}{@{}p{0.15\linewidth}p{0.55\linewidth}p{0.22\linewidth}@{}}
+\toprule
+State & Trigger & Output\\
+\midrule
+ALERT & normal blinking, eyes naturally open & silent\\
+TIRED & closed $>$12\% of last 30~s; or mean blink $\ge$0.4~s; or 2 yawns/60~s; or head nods & yellow, silent\\
+DROWSY & closed $\ge$1.0~s; or closed $>$25\% of 30~s plus a long closure; or 3 long closures/30~s; or nods plus eye evidence & red, double beep\\
+SLEEPY & closed $\ge$2.0~s, or closed $>$50\% of last 10~s & siren\\
+RECOVERY & eyes naturally open after DROWSY or SLEEPY & sound off\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Fast recovery}
+Our first design stepped down one level at a time after hold times of 10, 6 and 10~s, and its 10--60~s look-back windows kept signalling drowsiness after the eyes were open. The final rule follows the eyes (Fig.~\ref{fig:timeline}): a warning lasts at least 1.0~s; once the eyes have been naturally open for 0.5~s the sound stops and the state becomes RECOVERY; after 1.5~s of naturally open eyes the state returns to ALERT; fresh drowsy evidence returns it to DROWSY. Blinks of up to 0.2~s do not interrupt the open streak, and the look-back windows are cleared when recovery starts so stale evidence can neither hold the warning on nor re-trigger it.
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{figs/fig_recovery_timeline.pdf}
+\caption{Recovery timeline after a closure of 1.6~s.}\label{fig:timeline}
+\end{figure}
+
+\subsection{Learned models}
+Both models read 3~s windows (30 frames) taken every 0.5~s from calibrated features. The Random Forest receives 29 window statistics: eye-closure share at three levels, closure count, longest and mean closure, long closures, blink rate and speed, EAR trend and spread, left--right asymmetry, mouth opening and yawn share, head-pitch, yaw and roll variability, and the share of frames without a face. The LSTM receives the 30-frame sequence of ten channels (the eight per-frame features plus EAR velocity and a closed-eye flag). In the live monitor the model score is averaged over four windows and two consecutive scores above the validation-chosen threshold add DROWSY evidence; the same recovery rule applies, and a window containing a closure that has already ended is discarded. Both models are exported to numpy so the live demo needs neither scikit-learn nor PyTorch; the export is verified against the original model after training.
+
+\section{Data, Preprocessing and Evaluation}
+\subsection{Data}
+Table~\ref{tab:data} lists the data and its role. The only trained components are the Random Forest and the LSTM, whose real training data (a UTA-RLDD subset and/or volunteer clips) is the planned next step. Synthetic eye-signal sequences are used only to test the pipeline and are never reported as results.
+\begin{table}[t]
+\caption{Data sources.}\label{tab:data}
+\centering\footnotesize
+\begin{tabular}{@{}p{0.36\linewidth}p{0.4\linewidth}p{0.16\linewidth}@{}}
+\toprule
+Data & Role & Status\\
+\midrule
+Live webcam, 640$\times$480 & real-time input & in use\\
+MediaPipe Face Mesh & pretrained landmarks & in use\\
+Own recorded clip (24.6~s, 247 frames) & checks features and state logic & in use\\
+Live sessions (4) & measured real-time behaviour & in use\\
+UTA-RLDD subset / volunteer clips & train and evaluate RF, LSTM & planned\\
+Synthetic sequences & pipeline tests only & testing\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Preprocessing}
+Extracted per-frame features are cleaned (non-finite values removed, values clipped to plausible ranges, frames without a face repaired by interpolation when the gap is at most 1~s and by the video median otherwise), normalised per driver (EAR divided by the baseline, head pose minus the baseline), and cut into 3~s windows every 0.5~s. A window is labelled drowsy when more than half of its frames are; windows with more than 30\% frames without a face are dropped. Extraction is cached per video, so unchanged videos are never processed twice.
+
+\subsection{Protocol and metrics}
+Both models share one subject-independent protocol. With six or more subjects, one split into train, validation and test subjects is used; with three to five, leave-one-subject-out evaluation pools the unseen-subject predictions. Feature set, hyper-parameters and the decision threshold are selected on validation data only, with the score
+\begin{equation}
+S=F_1^{\mathrm{val}}-0.5\,\max\bigl(0,\;F_1^{\mathrm{train}}-F_1^{\mathrm{val}}-0.10\bigr)
+\end{equation}
+penalising over-fitting. The Random Forest search covers trees, depth, leaf size, split features, class weights and four feature sets (12 trials); the LSTM search covers 32--96 units, one or two layers, dropout, learning rate and weight decay (4 trials). The test subjects are used once and never for selection; a new model replaces a saved one only if its validation score is at least as good. We report accuracy, precision, recall, $F_1$, the false-positive rate $\mathrm{FP}/(\mathrm{FP}+\mathrm{TN})$, the false-negative rate, the confusion matrix and inference time per window. For the real-time behaviour we report warning latency, the time from eye reopening to sound-off and to ALERT, and false warnings per recording.
+
+\section{Results and Discussion}
+\subsection{Replay of a recorded clip}
+Fig.~\ref{fig:replay} replays the team's own 24.6~s recording (247 frames, face found in every frame, baseline EAR 0.217) through the state machine. Blinks of 0.1--0.5~s produce no state change. The 4.3~s closure gives DROWSY after 1.0~s, SLEEPY after 2.0~s, RECOVERY 0.5~s after the eyes reopen and ALERT 1.2~s later; the 1.6~s closure gives DROWSY, then RECOVERY 0.4~s and ALERT 1.5~s after reopening.
+\begin{figure*}[t]
+\centering\includegraphics[width=\textwidth]{figs/fig_replay.pdf}
+\caption{Replay of a recorded clip: normalised EAR (top) and resulting states (bottom).}\label{fig:replay}
+\end{figure*}
+
+\subsection{Recovery speed}
+With a scripted eye signal at 10~fps, the first design stopped the sound 10.0~s and 16.0~s after the eyes reopened (closures of 1.6~s and 3~s) and returned to ALERT after 20.1~s and 26.1~s; the final design needs 0.4~s and 1.5~s in both cases (Fig.~\ref{fig:bars}). With six closures separated by normal eyes, the first design stayed in DROWSY with the alarm on for about 70~s; the final design produces six separate warnings.
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{figs/fig_recovery_bars.pdf}
+\caption{Recovery delay before and after the redesign (scripted eye signal).}\label{fig:bars}
+\end{figure}
+
+\subsection{Live sessions}
+Table~\ref{tab:live} summarises four live sessions logged with the recovery logic. They were run by the authors with acted drowsiness, so they show real-time behaviour, not accuracy. Two warnings began without an eye closure; we attribute them to head movement (the log did not record the cause) and changed the logic so that head movement alone cannot raise DROWSY, and every state change now logs its reason.
+\begin{table}[t]
+\caption{Live sessions (one user, acted drowsiness).}\label{tab:live}
+\centering\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Measure & Value\\
+\midrule
+Sessions / state changes & 4 / 78\\
+DROWSY warnings & 26\\
+\ \ started by a sustained eye closure & 24\\
+\ \ started without eye closure & 2\\
+Warning length until RECOVERY (median, range) & 2.2~s (0.1--8.4~s)\\
+RECOVERY $\to$ ALERT (median, $n=13$) & 1.7~s\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Validation suite}
+A camera-free suite of 33 checks drives the monitors with scripted eye signals: normal eyes and blinks give no warning, closures of 1.6~s and 3~s warn and recover as above, repeated cycles do not flicker, looking down twice gives no sound, the sound is synchronised with the state, webcam-style and video-file timing agree, a trained model can add evidence without late alerts, and a saved model loaded through the live loader matches scikit-learn to within $10^{-6}$. All 33 checks pass. These tests verify the logic; they are not an accuracy measurement.
+
+\subsection{Random Forest versus LSTM}
+The training, tuning, evaluation and saving pipeline is complete and was verified end to end on synthetic data, which we do not report. Table~\ref{tab:ml} is the reporting table; its cells are to be filled from the pipeline output on human-subject data (at least three subjects, six or more preferred).
+\begin{table}[t]
+\caption{Model comparison on unseen subjects (pending human-subject data).}\label{tab:ml}
+\centering\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Model & Train & Val. & Test & Prec. & Rec. & $F_1$ & ms/win\\
+\midrule
+Random Forest & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd\\
+LSTM & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Use cases and demonstration}
+The monitor targets fleet and long-haul driver monitoring, driver coaching and as a baseline for multi-sensor systems. The live demonstration calibrates for 8~s, shows ALERT while the driver blinks, sounds a double beep when the eyes stay closed for about 1~s, and returns to ALERT about 1.5~s after the eyes reopen.
+
+\section{Challenges and Limitations}
+Engineering problems found by testing on a real PC were: programs exiting silently because of duplicate OpenCV packages and a conflict between pandas and MediaPipe in one process; a warning that stayed on for 10--16~s after waking; late alerts caused by stale windows; head-movement false alarms; and a silent legacy beep call. Each was fixed and covered by a test. Remaining limits are: live tests involve one user and acted drowsiness; the accuracy of the learned models on human subjects is not yet measured; lighting, glasses and night driving are untested; rule thresholds are defaults not validated on a dataset; UTA-RLDD labels are per video and not recorded while driving; the face must be visible; the LSTM code could not be executed in the development environment; and facial video is sensitive data, so recordings need consent and should stay private. The system is a research prototype, not a certified safety device.
+
+\section{Conclusion and Future Work}
+SafeDrive AI combines calibrated eye, mouth and head cues with transparent temporal rules to warn only on confirmed drowsiness and to recover to the alert state within about 1.5~s of the eyes reopening, backed by a reproducible training and evaluation pipeline. The most important next step is to train and report both learned models on at least three, preferably six or more, subjects, with results per condition (glasses, dim light). Further work includes compensating EAR when the driver looks down, persisting calibration between sessions, probability calibration, infrared cameras for night use, and replay regression tests from recorded sessions.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+\end{document}

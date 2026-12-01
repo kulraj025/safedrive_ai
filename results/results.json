@@ -1,0 +1,186 @@
+{
+  "split": {
+    "train": [
+      "S18",
+      "S16",
+      "S13",
+      "S02",
+      "S09",
+      "S19",
+      "S04",
+      "S12",
+      "S07",
+      "S10",
+      "S14",
+      "S06"
+    ],
+    "val": [
+      "S08",
+      "S05",
+      "S11",
+      "S03"
+    ],
+    "test": [
+      "S00",
+      "S17",
+      "S15",
+      "S01"
+    ]
+  },
+  "thresholds": {
+    "Frame-level (single frame)": 0.7,
+    "Random Forest (window stats)": 0.71
+  },
+  "results": {
+    "Frame-level (single frame)": {
+      "accuracy": 0.8236842105263158,
+      "precision": 0.8155339805825242,
+      "recall": 0.3275766016713092,
+      "f1": 0.4674085850556439,
+      "tp": 588,
+      "fp": 133,
+      "tn": 5672,
+      "fn": 1207,
+      "threshold": 0.7,
+      "false_alarms_per_hour": 2.4806201550387597,
+      "detection_rate": 0.896551724137931,
+      "mean_latency_s": 11.403846153846153,
+      "n_drowsy_segments": 29,
+      "k": 4,
+      "inference_ms_per_window": 0.0003461052631580305,
+      "by_condition": {
+        "bare": {
+          "recall": 0.34186046511627904,
+          "n": 1900
+        },
+        "glasses": {
+          "recall": 0.3045356371490281,
+          "n": 1900
+        },
+        "night": {
+          "recall": 0.3640661938534279,
+          "n": 1900
+        },
+        "sunglasses": {
+          "recall": 0.3048016701461378,
+          "n": 1900
+        }
+      }
+    },
+    "Random Forest (window stats)": {
+      "accuracy": 0.9928947368421053,
+      "precision": 0.987129266927812,
+      "recall": 0.9827298050139276,
+      "f1": 0.9849246231155779,
+      "tp": 1764,
+      "fp": 23,
+      "tn": 5782,
+      "fn": 31,
+      "threshold": 0.71,
+      "false_alarms_per_hour": 0.0,
+      "detection_rate": 1.0,
+      "mean_latency_s": 3.5517241379310347,
+      "n_drowsy_segments": 29,
+      "k": 4,
+      "inference_ms_per_window": 0.017742578947368415,
+      "by_condition": {
+        "bare": {
+          "recall": 0.9813953488372092,
+          "n": 1900
+        },
+        "glasses": {
+          "recall": 0.9827213822894169,
+          "n": 1900
+        },
+        "night": {
+          "recall": 0.9858156028368794,
+          "n": 1900
+        },
+        "sunglasses": {
+          "recall": 0.9812108559498957,
+          "n": 1900
+        }
+      }
+    }
+  },
+  "rf_feature_importance": [
+    [
+      "longest_closure",
+      0.2689716727101809
+    ],
+    [
+      "perclos",
+      0.15156529288253473
+    ],
+    [
+      "mean_closure",
+      0.15150411764960875
+    ],
+    [
+      "n_long_closures",
+      0.11862762893940579
+    ],
+    [
+      "ear_mean",
+      0.10212802732014761
+    ],
+    [
+      "ear_std",
+      0.054002623217352226
+    ],
+    [
+      "roll_std",
+      0.04807058974499348
+    ],
+    [
+      "yaw_std",
+      0.04028805198114769
+    ],
+    [
+      "pitch_std",
+      0.01823456845908977
+    ],
+    [
+      "ear_min",
+      0.012607064098515417
+    ],
+    [
+      "yawn_frac",
+      0.0110930516966824
+    ],
+    [
+      "mar_max",
+      0.008663741190208107
+    ],
+    [
+      "ear_slope",
+      0.005327912423967988
+    ],
+    [
+      "mar_mean",
+      0.004604179673198719
+    ],
+    [
+      "n_closures",
+      0.0021118253734906797
+    ],
+    [
+      "pitch_mean",
+      0.0012346150986919605
+    ],
+    [
+      "ear_max",
+      0.0009650375407837639
+    ],
+    [
+      "face_missing_frac",
+      0.0
+    ]
+  ],
+  "config": {
+    "T": 30,
+    "STRIDE": 5,
+    "SMOOTH_K": 4,
+    "SAMPLE_FPS": 10
+  }
+}

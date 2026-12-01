@@ -1,0 +1,8 @@
+time_s,event,state,closure30_pct,blinks_per_min,closure_now_s
+19.0,state_change,DROWSY,0,17,1.0
+38.5,state_change,TIRED,19,26,0.0
+40.2,state_change,DROWSY,22,24,1.0
+41.5,state_change,SLEEPY,25,23,2.0
+47.8,state_change,DROWSY,29,29,0.0
+50.0,state_change,SLEEPY,31,30,0.3
+61.0,state_change,DROWSY,32,30,0.0

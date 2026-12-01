@@ -1,0 +1,5 @@
+Command prompt and run
+
+cd /d "D:\6th semester\Machine Learning\safedrive_ai\safedrive_ai\safedrive_ai"
+python -u demo_states.py --test-sound
+python -u demo_states.py

@@ -1,0 +1,9 @@
+time_s,event,state,closure30_pct,blinks_per_min,closure_now_s
+52.7,state_change,DROWSY,8,18,1.0
+53.9,state_change,SLEEPY,11,17,2.0
+56.4,state_change,RECOVERY,0,0,0.0
+59.4,state_change,ALERT,0,0,0.0
+88.6,state_change,DROWSY,10,7,1.0
+89.9,state_change,SLEEPY,14,7,2.0
+91.0,state_change,RECOVERY,0,0,0.0
+93.1,state_change,ALERT,0,0,0.0
